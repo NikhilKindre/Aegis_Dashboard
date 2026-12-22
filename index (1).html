@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Traffic Fine Portal — Login</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body class="login-page">
+
+  <div class="bg-layer">
+    <div class="bg-grid"></div>
+    <div class="bg-orb orb1"></div>
+    <div class="bg-orb orb2"></div>
+    <div class="bg-orb orb3"></div>
+    <div class="bg-scan"></div>
+  </div>
+
+  <div class="login-box">
+    <div class="login-brand">
+      <div class="login-brand-icon">🚔</div>
+      <h1>Traffic Fine Portal</h1>
+      <p>MAHARASHTRA POLICE DEPARTMENT</p>
+    </div>
+
+    <div class="login-card">
+      <p class="login-card-label">// Officer Authentication Required</p>
+
+      <div class="form-group">
+        <label>Officer Email ID</label>
+        <input type="email" id="email" placeholder="police@traffic.gov.in" autocomplete="off"/>
+      </div>
+
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="password" placeholder="••••••••••"/>
+      </div>
+
+      <button class="login-btn" id="loginBtn" onclick="login()">
+        🔐 &nbsp; Secure Login
+      </button>
+
+      <div class="error-box" id="errorBox"></div>
+
+      <div class="status-footer">
+        <div class="status-dots">
+          <div class="sdot b"></div>
+          <div class="sdot g"></div>
+          <div class="sdot r"></div>
+        </div>
+        <span class="status-sys-text">SECURE CONNECTION — SYSTEM ONLINE</span>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+    const supabase = createClient(
+      'https://zjmvjsbvcrzmcbnmtshv.supabase.co',
+      'sb_publishable_sLcBDX176DPGczx5Ao4CDw_88L8MvOu'
+    )
+
+    // Already logged in → skip login
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session) window.location.href = 'dashboard.html'
+
+    window.login = async function () {
+      const email    = document.getElementById('email').value.trim()
+      const password = document.getElementById('password').value
+      const btn      = document.getElementById('loginBtn')
+      const errBox   = document.getElementById('errorBox')
+
+      errBox.style.display = 'none'
+
+      if (!email || !password) {
+        errBox.textContent = '⚠ Please fill in both fields'
+        errBox.style.display = 'block'
+        return
+      }
+
+      btn.disabled = true
+      btn.textContent = '⏳  Authenticating...'
+
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+
+      if (error) {
+        errBox.textContent = '✗  ' + error.message
+        errBox.style.display = 'block'
+        btn.disabled = false
+        btn.innerHTML = '🔐 &nbsp; Secure Login'
+      } else {
+        btn.textContent = '✓  Access Granted — Redirecting...'
+        setTimeout(() => window.location.href = 'dashboard.html', 900)
+      }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Enter') window.login()
+    })
+  </script>
+</body>
+</html>

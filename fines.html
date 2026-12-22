@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Manage Fines — Traffic Fine Portal</title>
+  <link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+
+  <div class="bg-layer">
+    <div class="bg-grid"></div>
+    <div class="bg-orb orb1"></div>
+    <div class="bg-orb orb2"></div>
+    <div class="bg-scan"></div>
+  </div>
+
+  <!-- Page loader -->
+  <div class="page-loader" id="pageLoader">
+    <div class="loader-icon">📋</div>
+    <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+    <div class="loader-text">LOADING FINE RECORDS...</div>
+  </div>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a class="nav-brand" href="dashboard.html">
+      <div class="nav-brand-icon">🚔</div>
+      <span class="nav-brand-text">Traffic Fine Portal</span>
+    </a>
+    <div class="nav-links">
+      <a href="dashboard.html" class="nav-link">Dashboard</a>
+      <a href="fines.html"     class="nav-link active">Manage Fines</a>
+    </div>
+    <div class="nav-right">
+      <div class="officer-pill">
+        <div class="officer-dot"></div>
+        <span class="officer-name" id="officerName">Loading...</span>
+      </div>
+      <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <div class="page-content" id="mainContent" style="opacity:0">
+
+    <div class="page-header-row">
+      <div class="page-header reveal reveal-d1" style="margin-bottom:0">
+        <h2>🚦 Fine Records</h2>
+        <p>// Manage and track all issued fines</p>
+      </div>
+      <button class="primary-btn reveal reveal-d2" onclick="openModal()">
+        ＋ Issue New Fine
+      </button>
+    </div>
+
+    <div class="table-card reveal reveal-d3">
+      <div class="table-toolbar">
+        <span class="table-title">All Fine Records</span>
+        <div class="filters">
+          <button class="filter-btn f-all"    onclick="setFilter('all',this)">All</button>
+          <button class="filter-btn"          onclick="setFilter('unpaid',this)">🔴 Unpaid</button>
+          <button class="filter-btn"          onclick="setFilter('paid',this)">🟢 Paid</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Vehicle No.</th>
+              <th>Owner Name</th>
+              <th>Violation</th>
+              <th>Amount</th>
+              <th>Status</th>
+              <th>Date Issued</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="finesTable">
+            <tr><td colspan="7"><div class="empty-state">// Loading records...</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Issue Fine Modal -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal()">✕</button>
+      <div class="modal-title">📋 Issue New Fine</div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label>Vehicle Number</label>
+          <input type="text" id="vehicleNum" placeholder="MH12AB1234" style="text-transform:uppercase"/>
+        </div>
+        <div class="form-group">
+          <label>Owner Name</label>
+          <input type="text" id="ownerName" placeholder="Full name"/>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Violation Reason</label>
+        <select id="reason">
+          <option value="">Select violation...</option>
+          <option>Signal Jumping</option>
+          <option>Over Speeding</option>
+          <option>No Helmet</option>
+          <option>No Seatbelt</option>
+          <option>Wrong Parking</option>
+          <option>Drunk Driving</option>
+          <option>No License</option>
+          <option>Triple Riding</option>
+          <option>Mobile Use While Driving</option>
+          <option>No Insurance</option>
+          <option>Other</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Fine Amount (₹)</label>
+        <input type="number" id="fineAmount" placeholder="500" min="0"/>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+        <button class="btn-submit" id="submitBtn" onclick="submitFine()">Issue Fine</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+    const supabase = createClient(
+      'https://zjmvjsbvcrzmcbnmtshv.supabase.co',
+      'sb_publishable_sLcBDX176DPGczx5Ao4CDw_88L8MvOu'
+    )
+
+    // ── Auth guard ──────────────────────────────
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) { window.location.href = 'index.html' }
+
+    document.getElementById('officerName').textContent = session.user.email
+
+    let allFines = []
+    let currentFilter = 'all'
+
+    async function loadFines() {
+      const { data, error } = await supabase
+        .from('fines').select('*')
+        .order('issued_at', { ascending: false })
+
+      if (!error) { allFines = data; renderTable() }
+    }
+
+    function renderTable() {
+      const tbody    = document.getElementById('finesTable')
+      const filtered = currentFilter === 'all'
+        ? allFines
+        : allFines.filter(f => f.status === currentFilter)
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">// No fine records found</div></td></tr>`
+        return
+      }
+
+      tbody.innerHTML = filtered.map(f => {
+        const date   = f.issued_at ? new Date(f.issued_at).toLocaleDateString('en-IN') : '—'
+        const isPaid = f.status === 'paid'
+        return `
+          <tr>
+            <td><span class="vehicle-tag">${f.vehicle_number}</span></td>
+            <td style="font-weight:600">${f.owner_name}</td>
+            <td style="color:var(--muted);font-size:13px">${f.reason}</td>
+            <td><span class="amount-tag">₹${Number(f.fine_amount).toLocaleString('en-IN')}</span></td>
+            <td>
+              <span class="status-badge ${isPaid ? 's-paid' : 's-unpaid'}">
+                ${isPaid ? '✓ Paid' : '✗ Unpaid'}
+              </span>
+            </td>
+            <td style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted)">${date}</td>
+            <td>
+              ${!isPaid
+                ? `<button class="pay-btn" onclick="window.markPaid('${f.id}')">Mark Paid</button>`
+                : `<span style="color:var(--muted);font-size:12px;font-family:'Share Tech Mono',monospace">CLEARED</span>`
+              }
+            </td>
+          </tr>`
+      }).join('')
+    }
+
+    window.setFilter = function (filter, el) {
+      currentFilter = filter
+      document.querySelectorAll('.filter-btn').forEach(b => {
+        b.className = 'filter-btn'
+      })
+      if (filter === 'all')    el.classList.add('f-all')
+      if (filter === 'unpaid') el.classList.add('f-unpaid')
+      if (filter === 'paid')   el.classList.add('f-paid')
+      renderTable()
+    }
+
+    window.openModal  = () => document.getElementById('modalOverlay').classList.add('open')
+    window.closeModal = () => {
+      document.getElementById('modalOverlay').classList.remove('open')
+      ;['vehicleNum','ownerName','fineAmount'].forEach(id => document.getElementById(id).value = '')
+      document.getElementById('reason').value = ''
+    }
+
+    window.submitFine = async function () {
+      const vehicle = document.getElementById('vehicleNum').value.trim().toUpperCase()
+      const owner   = document.getElementById('ownerName').value.trim()
+      const reason  = document.getElementById('reason').value
+      const amount  = document.getElementById('fineAmount').value
+
+      if (!vehicle || !owner || !reason || !amount) {
+        showToast('⚠ Please fill all fields', 'error'); return
+      }
+
+      const btn = document.getElementById('submitBtn')
+      btn.disabled = true; btn.textContent = 'Submitting...'
+
+      const { error } = await supabase.from('fines').insert({
+        vehicle_number: vehicle,
+        owner_name:     owner,
+        reason,
+        fine_amount:    Number(amount),
+        issued_by:      session.user.id,
+        status:         'unpaid'
+      })
+
+      btn.disabled = false; btn.textContent = 'Issue Fine'
+
+      if (error) showToast('✗ Error: ' + error.message, 'error')
+      else {
+        showToast('✓ Fine issued successfully!', 'success')
+        closeModal(); loadFines()
+      }
+    }
+
+    window.markPaid = async function (id) {
+      const { error } = await supabase.from('fines').update({
+        status:  'paid',
+        paid_at: new Date().toISOString()
+      }).eq('id', id)
+
+      if (error) showToast('✗ Update failed', 'error')
+      else { showToast('✓ Fine marked as paid!', 'success'); loadFines() }
+    }
+
+    function showToast (msg, type) {
+      const t = document.getElementById('toast')
+      t.textContent = msg
+      t.className = `toast ${type} show`
+      setTimeout(() => t.classList.remove('show'), 3200)
+    }
+
+    window.logout = async function () {
+      await supabase.auth.signOut()
+      window.location.href = 'index.html'
+    }
+
+    // Load data + reveal page
+    await loadFines()
+    setTimeout(() => {
+      document.getElementById('pageLoader').classList.add('hidden')
+      const mc = document.getElementById('mainContent')
+      mc.style.opacity = '1'
+      mc.style.transition = 'opacity 0.4s ease'
+    }, 1000)
+  </script>
+</body>
+</html>

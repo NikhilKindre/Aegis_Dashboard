@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard — Traffic Fine Portal</title>
+  <link rel="stylesheet" href="style.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- Animated background -->
+  <div class="bg-layer">
+    <div class="bg-grid"></div>
+    <div class="bg-orb orb1"></div>
+    <div class="bg-orb orb2"></div>
+    <div class="bg-orb orb3"></div>
+    <div class="bg-scan"></div>
+  </div>
+
+  <!-- Page loader / entry animation -->
+  <div class="page-loader" id="pageLoader">
+    <div class="loader-icon">🚔</div>
+    <div class="loader-bar-wrap">
+      <div class="loader-bar"></div>
+    </div>
+    <div class="loader-text">LOADING DASHBOARD...</div>
+  </div>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <a class="nav-brand" href="dashboard.html">
+      <div class="nav-brand-icon">🚔</div>
+      <span class="nav-brand-text">Traffic Fine Portal</span>
+    </a>
+    <div class="nav-links">
+      <a href="dashboard.html" class="nav-link active">Dashboard</a>
+      <a href="fines.html"     class="nav-link">Manage Fines</a>
+    </div>
+    <div class="nav-right">
+      <div class="officer-pill">
+        <div class="officer-dot"></div>
+        <span class="officer-name" id="officerName">Loading...</span>
+      </div>
+      <button class="logout-btn" onclick="logout()">Logout</button>
+    </div>
+  </nav>
+
+  <!-- Main content -->
+  <div class="page-content" id="mainContent" style="opacity:0">
+
+    <div class="page-header reveal reveal-d1">
+      <h2>📊 Dashboard Overview</h2>
+      <p id="dateText">// Fetching date...</p>
+    </div>
+
+    <!-- Stat Cards -->
+    <div class="stats-grid">
+      <div class="stat-card blue reveal reveal-d2">
+        <div class="stat-icon">📋</div>
+        <div class="stat-label">Total Fines</div>
+        <div class="stat-value blue" id="totalFines">—</div>
+        <div class="stat-sub">All time records</div>
+      </div>
+      <div class="stat-card red reveal reveal-d3">
+        <div class="stat-icon">🔴</div>
+        <div class="stat-label">Unpaid Fines</div>
+        <div class="stat-value red" id="unpaidCount">—</div>
+        <div class="stat-sub">Pending collection</div>
+      </div>
+      <div class="stat-card green reveal reveal-d4">
+        <div class="stat-icon">✅</div>
+        <div class="stat-label">Paid Fines</div>
+        <div class="stat-value green" id="paidCount">—</div>
+        <div class="stat-sub">Successfully cleared</div>
+      </div>
+      <div class="stat-card yellow reveal reveal-d5">
+        <div class="stat-icon">💰</div>
+        <div class="stat-label">Total Amount</div>
+        <div class="stat-value yellow" id="totalAmount">—</div>
+        <div class="stat-sub">₹ collected overall</div>
+      </div>
+    </div>
+
+    <!-- Today card -->
+    <div class="today-card reveal reveal-d5">
+      <div class="today-header">
+        <div class="live-badge">
+          <div class="live-dot"></div>
+          <span class="live-text">LIVE</span>
+        </div>
+        <span class="today-title">Today's Activity</span>
+      </div>
+      <div class="today-grid">
+        <div class="today-item t-blue">
+          <span class="today-num blue" id="todayTotal">—</span>
+          <div class="today-lbl">Fines Issued Today</div>
+        </div>
+        <div class="today-item t-red">
+          <span class="today-num red" id="todayUnpaid">—</span>
+          <div class="today-lbl">Unpaid Today</div>
+        </div>
+        <div class="today-item t-green">
+          <span class="today-num green" id="todayPaid">—</span>
+          <div class="today-lbl">Paid Today</div>
+        </div>
+        <div class="today-item t-yellow">
+          <span class="today-num yellow" id="todayAmount">—</span>
+          <div class="today-lbl">Amount Today (₹)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-grid reveal reveal-d6">
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-title">Payment Status</div>
+          <div class="chart-sub">// Paid vs Unpaid distribution</div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="pieChart"></canvas>
+        </div>
+        <div class="legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--red); color:var(--red)"></div>
+            Unpaid
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--green); color:var(--green)"></div>
+            Paid
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-title">Top Violations</div>
+          <div class="chart-sub">// Fine reasons breakdown</div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="barChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /page-content -->
+
+  <script type="module">
+    import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'
+
+    const supabase = createClient(
+      'https://zjmvjsbvcrzmcbnmtshv.supabase.co',
+      'sb_publishable_sLcBDX176DPGczx5Ao4CDw_88L8MvOu'
+    )
+
+    // ── Auth guard ──────────────────────────────
+    const { data: { session } } = await supabase.auth.getSession()
+    if (!session) { window.location.href = 'index.html' }
+
+    const email = session.user.email
+    document.getElementById('officerName').textContent = email
+
+    // Date
+    const now = new Date()
+    document.getElementById('dateText').textContent =
+      `// ${now.toLocaleDateString('en-IN', { weekday:'long', year:'numeric', month:'long', day:'numeric' })}`
+
+    // ── Animated number counter ─────────────────
+    function animateCount(el, target, prefix = '') {
+      let start = 0
+      const duration = 900
+      const step = Math.ceil(target / (duration / 16))
+      const timer = setInterval(() => {
+        start += step
+        if (start >= target) { start = target; clearInterval(timer) }
+        el.textContent = prefix + start.toLocaleString('en-IN')
+      }, 16)
+    }
+
+    // ── Fetch fines ─────────────────────────────
+    const { data: fines, error } = await supabase.from('fines').select('*')
+
+    // Hide loader, show content
+    setTimeout(() => {
+      document.getElementById('pageLoader').classList.add('hidden')
+      const mc = document.getElementById('mainContent')
+      mc.style.opacity = '1'
+      mc.style.transition = 'opacity 0.4s ease'
+    }, 1400)
+
+    if (!error && fines) {
+      const paid   = fines.filter(f => f.status === 'paid')
+      const unpaid = fines.filter(f => f.status === 'unpaid')
+      const totalAmt = fines.reduce((s, f) => s + Number(f.fine_amount), 0)
+
+      // Animate stat cards after loader
+      setTimeout(() => {
+        animateCount(document.getElementById('totalFines'),  fines.length)
+        animateCount(document.getElementById('paidCount'),   paid.length)
+        animateCount(document.getElementById('unpaidCount'), unpaid.length)
+        document.getElementById('totalAmount').textContent = '₹' + totalAmt.toLocaleString('en-IN')
+      }, 1600)
+
+      // Today's data
+      const today = new Date().toISOString().split('T')[0]
+      const todayFines  = fines.filter(f => f.issued_at?.startsWith(today))
+      const todayPaid   = todayFines.filter(f => f.status === 'paid')
+      const todayUnpaid = todayFines.filter(f => f.status === 'unpaid')
+      const todayAmt    = todayFines.reduce((s, f) => s + Number(f.fine_amount), 0)
+
+      setTimeout(() => {
+        animateCount(document.getElementById('todayTotal'),  todayFines.length)
+        animateCount(document.getElementById('todayPaid'),   todayPaid.length)
+        animateCount(document.getElementById('todayUnpaid'), todayUnpaid.length)
+        document.getElementById('todayAmount').textContent = '₹' + todayAmt.toLocaleString('en-IN')
+      }, 1700)
+
+      // ── Doughnut chart ──────────────────────────
+      setTimeout(() => {
+        new Chart(document.getElementById('pieChart'), {
+          type: 'doughnut',
+          data: {
+            labels: ['Unpaid', 'Paid'],
+            datasets: [{
+              data: [unpaid.length || 0, paid.length || 0],
+              backgroundColor: ['#e63946', '#2dc653'],
+              borderColor: '#111720',
+              borderWidth: 5,
+              hoverOffset: 12
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { animateRotate: true, duration: 1000 },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#161d28',
+                borderColor: '#1c2433',
+                borderWidth: 1,
+                titleFont: { family: 'Share Tech Mono' },
+                bodyFont:  { family: 'Share Tech Mono' },
+                callbacks: { label: ctx => `  ${ctx.label}: ${ctx.raw} fines` }
+              }
+            },
+            cutout: '68%'
+          }
+        })
+
+        // ── Bar chart ─────────────────────────────
+        const reasonCount = {}
+        fines.forEach(f => {
+          const r = f.reason || 'Other'
+          reasonCount[r] = (reasonCount[r] || 0) + 1
+        })
+        const sorted = Object.entries(reasonCount).sort((a,b) => b[1]-a[1]).slice(0,6)
+
+        new Chart(document.getElementById('barChart'), {
+          type: 'bar',
+          data: {
+            labels: sorted.map(r => r[0]),
+            datasets: [{
+              label: 'Fines',
+              data: sorted.map(r => r[1]),
+              backgroundColor: ['#1e90ff','#e63946','#f4c430','#2dc653','#9b59b6','#e67e22'],
+              borderRadius: 8,
+              borderSkipped: false
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 1000, easing: 'easeOutQuart' },
+            plugins: { legend: { display: false },
+              tooltip: {
+                backgroundColor: '#161d28', borderColor: '#1c2433', borderWidth: 1,
+                titleFont: { family: 'Share Tech Mono' },
+                bodyFont:  { family: 'Share Tech Mono' }
+              }
+            },
+            scales: {
+              x: { ticks: { color: '#5a6478', font: { size: 10, family: 'Share Tech Mono' } }, grid: { color: 'rgba(255,255,255,0.03)' } },
+              y: { ticks: { color: '#5a6478', stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.03)' } }
+            }
+          }
+        })
+      }, 1800)
+    } else {
+      // No data yet — still hide loader
+      setTimeout(() => {
+        document.getElementById('pageLoader').classList.add('hidden')
+        document.getElementById('mainContent').style.opacity = '1'
+        ;['totalFines','paidCount','unpaidCount','totalAmount',
+          'todayTotal','todayPaid','todayUnpaid','todayAmount'].forEach(id => {
+          document.getElementById(id).textContent = '0'
+        })
+      }, 1400)
+    }
+
+    window.logout = async function () {
+      await supabase.auth.signOut()
+      window.location.href = 'index.html'
+    }
+  </script>
+</body>
+</html>
